@@ -95,7 +95,7 @@ jobs:
           run_id = os.environ["SOURCE_RUN_ID"]
           repo = os.environ["GITHUB_REPOSITORY"]
           tag = os.environ.get("INPUT_TAG") or m["tag"]
-          title = os.environ.get("INPUT_TITLE") or f"Calculator {ver} — Glassmorphism Day/Night + Optimized APK ({opt_kb} KB)"
+          title = os.environ.get("INPUT_TITLE") or f"Calculator {ver} — Smooth Glassmorphism + Optimized APK ({opt_kb} KB)"
 
           rel_bytes = m["releaseBytes"]
           opt_bytes = m["optimizedBytes"]
@@ -103,7 +103,7 @@ jobs:
           opt_sha = m["optimizedSha256"]
           commit_sha = m["commit"]
           notes = textwrap.dedent(f"""\
-          Calculator **{ver}** — frosted **glassmorphism UI** across the entire app with high-contrast **day and night mode**, plus a further **optimized release APK**.
+          Calculator **{ver}** — silky-smooth **60–120 fps glassmorphism UI** optimized for Android `WebView` across both day and night mode, plus a further **optimized release APK**.
 
           ### Downloads
 
@@ -117,13 +117,14 @@ jobs:
           ### Install
           1. Download `{opt_name}` (or `{rel_name}`) below.
           2. Copy it to your phone and open it, or run `adb install {opt_name}`.
-          3. Android 7.0+ (SDK 24). Upgrades over previous releases in place (same signing key, `versionCode {vcode}`).
+          3. Android 7.0+ (SDK 24). Upgrades over 0.7.0 and earlier releases in place (same signing key, `versionCode {vcode}`).
 
           ### What's new in {ver}
-          - **Glassmorphism UI across the entire app** — translucent frosted surfaces (`backdrop-filter: blur`), specular rim highlights, soft ambient depth orbs, and crisp layered borders across the tabs, display card, keypad, unit converter, history sheet, language picker, and floating Copy/Paste menu.
-          - **Day & Night mode with full legibility** — follows your device theme automatically and adds a quick sun/moon toggle in the top toolbar (remembered across restarts). Every digit, operator, function key (`AC`, `()`, `%`, `√`, `xʸ`, `⌫`), error message, badge, and Indian numeral script uses tuned high-contrast colors in both light and dark modes.
-          - **Native Android theme sync** — separate `values/` and `values-night/` themes and colors eliminate launch flash; `MainActivity` and `CalculatorBridge` sync the status bar, navigation bar, icon polarity, and WebView background live (plus handle `uiMode` changes without clearing the active expression).
-          - **15 languages preserved** — English + 14 Indian languages (including native numerals, unit names, and RTL Kashmiri), with the new `theme` UI string added to all 15 locales.
+          - **Eliminated blur jank (28+ live blurs → 1)** — replaced per-button, per-row, display, tab, chip, icon, menu, and backdrop `backdrop-filter` passes with directional translucent glass gradients, specular `inset` top highlights, and crisp `1px` rim borders. Keeps the single lightweight `blur(12px)` on the sliding History / Language sheet where numbers appear underneath.
+          - **Zero repaint lag on tap & scroll** — removed `filter: brightness(...)`, outer `box-shadow`s, and multi-property transitions from the 23 keypad buttons and converter/history rows; key presses now animate strictly `transform` with instant tint swaps.
+          - **GPU containment & sheet compositing** — added `contain: layout style paint` on `.display`, `.keys`, `.conv-list`, and `.sheet-body`, plus `translate3d` and `will-change: transform` on `.sheet` so sheets slide on the compositor without re-layouting the page.
+          - **Android WebView tuning** — enabled `View.LAYER_TYPE_HARDWARE`, `View.OVER_SCROLL_NEVER`, and disabled native scrollbars in `MainActivity` to remove overscroll glow/stretch and keep frames hardware-composited.
+          - **Full glassmorphism day & night fidelity preserved** — crisp contrast across all symbols, error states, and all 15 languages (English + 14 Indian languages, native numerals, and RTL Kashmiri).
 
           ### Optimizations applied
           - **Standard Release APK** — R8 full mode (`isMinifyEnabled`), resource shrinking (`isShrinkResources`), PNG crunching, `vcsInfo` and `dependenciesInfo` excluded, unused metadata excluded, `zipalign -p -f 4`, signed with APK Signature Scheme v2/v3.

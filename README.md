@@ -11,17 +11,17 @@ seven categories.
 | | |
 |---|---|
 | Package | `com.suryanarayan.calculator.kotlin` |
-| Version | 0.7.0 (versionCode 8) |
+| Version | 0.7.1 (versionCode 9) |
 | Minimum Android | 7.0 (SDK 24) |
 | APK variants | Standard R8 release & optimized (R8 + minified assets + level-9 ZIP) |
 | Licence | GPL-3.0 |
 
 ## Install
 
-1. Download `Calculator-Kotlin-0.7.0-android-optimized.apk` (recommended) or
-   `Calculator-Kotlin-0.7.0-android.apk` from the
+1. Download `Calculator-Kotlin-0.7.1-android-optimized.apk` (recommended) or
+   `Calculator-Kotlin-0.7.1-android.apk` from the
    [latest release](https://github.com/pandasuryanarayan/CALCULATOR/releases/latest).
-2. Copy it to the phone and open it, or run `adb install Calculator-Kotlin-0.7.0-android-optimized.apk`.
+2. Copy it to the phone and open it, or run `adb install Calculator-Kotlin-0.7.1-android-optimized.apk`.
 3. Allow "install unknown apps" for your browser or file manager when prompted.
 
 It is signed with a real release key, not a debug key, so updates install over
