@@ -12,7 +12,11 @@ import org.json.JSONObject
  * `window.AndroidCalc.evaluate("2+3")` returns JSON:
  *   {"ok":true,"value":"5"}  or  {"ok":false,"error":"Cannot divide by zero"}
  */
-class CalculatorBridge(private val context: Context) {
+class CalculatorBridge(
+    private val context: Context,
+    private val isDarkProvider: () -> Boolean = { true },
+    private val onThemeChange: (Boolean) -> Unit = {}
+) {
 
     @JavascriptInterface
     fun evaluate(expression: String): String {
@@ -64,6 +68,16 @@ class CalculatorBridge(private val context: Context) {
                 .put("error", error.message ?: "Could not paste")
                 .toString()
         }
+    }
+
+    /** Return whether the device is currently in night/dark mode. */
+    @JavascriptInterface
+    fun isSystemDark(): Boolean = isDarkProvider()
+
+    /** Sync Android system bars and WebView background with the active theme. */
+    @JavascriptInterface
+    fun setSystemTheme(isDark: Boolean) {
+        onThemeChange(isDark)
     }
 
     /** The unit-conversion catalogue, grouped by category. */

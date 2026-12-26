@@ -1,0 +1,190 @@
+name: Release Kotlin APK
+
+# Separate release workflow that takes the signed release and optimized APKs
+# saved by "Build Kotlin APK" and publishes them with a full description in
+# the repository's GitHub Releases section.
+
+on:
+  workflow_run:
+    workflows: ["Build Kotlin APK"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Build Kotlin APK run ID (leave blank for latest successful run on main)"
+        required: false
+        type: string
+      tag:
+        description: "Release tag override (leave blank for v<version>-android-kotlin)"
+        required: false
+        type: string
+      title:
+        description: "Release title override"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-release:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve Build Kotlin APK run ID
+        id: target-run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            RUN_ID="$WORKFLOW_RUN_ID"
+          elif [ -n "$INPUT_RUN_ID" ]; then
+            RUN_ID="$INPUT_RUN_ID"
+          else
+            RUN_ID="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow android-kotlin.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          fi
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "::error::No successful Build Kotlin APK run found."
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Using Build Kotlin APK run ID: $RUN_ID"
+
+      - name: Download signed APKs and metadata
+        uses: actions/download-artifact@v4
+        with:
+          name: calculator-kotlin-apk
+          path: ${{ runner.temp }}/release-assets
+          run-id: ${{ steps.target-run.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build release description
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_TITLE: ${{ inputs.title }}
+          SOURCE_RUN_ID: ${{ steps.target-run.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/release-assets/release-metadata.json" "$RUNNER_TEMP/release-notes.md" <<'PY'
+          import json, os, sys, textwrap
+          meta_path, notes_path = sys.argv[1], sys.argv[2]
+          m = json.load(open(meta_path, "r", encoding="utf-8"))
+          ver = m["version"]
+          vcode = m["versionCode"]
+          rel_name = m["releaseApk"]
+          opt_name = m["optimizedApk"]
+          rel_kb = round(m["releaseBytes"] / 1024)
+          opt_kb = round(m["optimizedBytes"] / 1024)
+          saved = m["bytesSaved"]
+          pct = m["percentSaved"]
+          run_id = os.environ["SOURCE_RUN_ID"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tag = os.environ.get("INPUT_TAG") or m["tag"]
+          title = os.environ.get("INPUT_TITLE") or f"Calculator {ver} — Glassmorphism Day/Night + Optimized APK ({opt_kb} KB)"
+
+          rel_bytes = m["releaseBytes"]
+          opt_bytes = m["optimizedBytes"]
+          rel_sha = m["releaseSha256"]
+          opt_sha = m["optimizedSha256"]
+          commit_sha = m["commit"]
+          notes = textwrap.dedent(f"""\
+          Calculator **{ver}** — frosted **glassmorphism UI** across the entire app with high-contrast **day and night mode**, plus a further **optimized release APK**.
+
+          ### Downloads
+
+          | Variant | File | Size | SHA-256 |
+          |---|---|---|---|
+          | **Optimized (Recommended)** | `{opt_name}` | **{opt_kb} KB** ({opt_bytes:,} bytes) | `{opt_sha}` |
+          | Standard Release | `{rel_name}` | {rel_kb} KB ({rel_bytes:,} bytes) | `{rel_sha}` |
+
+          Optimization saves **{saved:,} bytes ({pct}%)** over the standard R8 release build while keeping the exact same package ID and release signing key.
+
+          ### Install
+          1. Download `{opt_name}` (or `{rel_name}`) below.
+          2. Copy it to your phone and open it, or run `adb install {opt_name}`.
+          3. Android 7.0+ (SDK 24). Upgrades over previous releases in place (same signing key, `versionCode {vcode}`).
+
+          ### What's new in {ver}
+          - **Glassmorphism UI across the entire app** — translucent frosted surfaces (`backdrop-filter: blur`), specular rim highlights, soft ambient depth orbs, and crisp layered borders across the tabs, display card, keypad, unit converter, history sheet, language picker, and floating Copy/Paste menu.
+          - **Day & Night mode with full legibility** — follows your device theme automatically and adds a quick sun/moon toggle in the top toolbar (remembered across restarts). Every digit, operator, function key (`AC`, `()`, `%`, `√`, `xʸ`, `⌫`), error message, badge, and Indian numeral script uses tuned high-contrast colors in both light and dark modes.
+          - **Native Android theme sync** — separate `values/` and `values-night/` themes and colors eliminate launch flash; `MainActivity` and `CalculatorBridge` sync the status bar, navigation bar, icon polarity, and WebView background live (plus handle `uiMode` changes without clearing the active expression).
+          - **15 languages preserved** — English + 14 Indian languages (including native numerals, unit names, and RTL Kashmiri), with the new `theme` UI string added to all 15 locales.
+
+          ### Optimizations applied
+          - **Standard Release APK** — R8 full mode (`isMinifyEnabled`), resource shrinking (`isShrinkResources`), PNG crunching, `vcsInfo` and `dependenciesInfo` excluded, unused metadata excluded, `zipalign -p -f 4`, signed with APK Signature Scheme v2/v3.
+          - **Optimized APK** — everything above, plus minified JS/CSS (`esbuild`) preserving global identifiers, stripped/collapsed HTML, and zlib level-9 recompression of deflated entries while keeping `resources.arsc` strictly uncompressed (`ZIP_STORED`) for Android 11+ compatibility.
+
+          ### Provenance
+          - Built by workflow run [`Build Kotlin APK #{run_id}`](https://github.com/{repo}/actions/runs/{run_id})
+          - Commit: `{commit_sha}`
+          - Package ID: `com.suryanarayan.calculator.kotlin`
+          - Checksums: `SHA256SUMS.txt` attached below
+          """)
+
+          open(notes_path, "w", encoding="utf-8").write(notes.strip() + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"tag={tag}\n")
+              out.write(f"title={title}\n")
+              out.write(f"commit={m['commit']}\n")
+              out.write(f"release_apk={rel_name}\n")
+              out.write(f"optimized_apk={opt_name}\n")
+              out.write(f"release_kb={rel_kb}\n")
+              out.write(f"optimized_kb={opt_kb}\n")
+          PY
+
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          TITLE: ${{ steps.meta.outputs.title }}
+          COMMIT_SHA: ${{ steps.meta.outputs.commit }}
+          REL_APK: ${{ steps.meta.outputs.release_apk }}
+          OPT_APK: ${{ steps.meta.outputs.optimized_apk }}
+          REL_KB: ${{ steps.meta.outputs.release_kb }}
+          OPT_KB: ${{ steps.meta.outputs.optimized_kb }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release-assets"
+          REL_LABEL="${REL_KB} KB - Standard R8 release, signed"
+          OPT_LABEL="${OPT_KB} KB - Optimized (R8 + minified assets + level-9 ZIP), signed"
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Updating existing release $TAG"
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" \
+              --notes-file "$RUNNER_TEMP/release-notes.md" \
+              --latest
+            gh release upload "$TAG" \
+              "${OPT_APK}#${OPT_LABEL}" \
+              "${REL_APK}#${REL_LABEL}" \
+              "SHA256SUMS.txt#SHA-256 checksums" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            echo "Creating new release $TAG"
+            gh release create "$TAG" \
+              "${OPT_APK}#${OPT_LABEL}" \
+              "${REL_APK}#${REL_LABEL}" \
+              "SHA256SUMS.txt#SHA-256 checksums" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$COMMIT_SHA" \
+              --title "$TITLE" \
+              --notes-file "$RUNNER_TEMP/release-notes.md" \
+              --latest
+          fi

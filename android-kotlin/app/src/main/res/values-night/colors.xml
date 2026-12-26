@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_background">#07111E</color>
+    <color name="app_nav_background">#06131E</color>
+</resources>

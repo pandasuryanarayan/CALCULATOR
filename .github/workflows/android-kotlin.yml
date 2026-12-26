@@ -1,7 +1,8 @@
 name: Build Kotlin APK
 
-# Builds, tests and signs the Kotlin + WebView version of the calculator
-# (the android-kotlin branch's app). No local Android toolchain required.
+# Builds, tests, optimizes and signs both the standard release APK and a further
+# optimized release APK for the Kotlin + WebView calculator, then uploads them
+# as GitHub Actions artifacts (consumed by release-apk.yml).
 
 on:
   push:
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
 
 env:
-  APP_VERSION: 0.6.0
+  APP_VERSION: 0.7.0
 
 defaults:
   run:
@@ -30,6 +31,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
@@ -38,10 +44,36 @@ jobs:
       - name: Unit tests (Kotlin engine)
         run: gradle test --no-daemon --console=plain
 
-      - name: Build release APK
+      - name: Verify web assets syntax and translations
+        run: |
+          set -euo pipefail
+          node --check app/src/main/assets/i18n.js
+          node --check app/src/main/assets/main.js
+          node -e '
+            const fs = require("fs");
+            const vm = require("vm");
+            const ctx = {};
+            vm.runInNewContext(fs.readFileSync("app/src/main/assets/i18n.js", "utf8") + "\nthis.I18N_LANGS=I18N_LANGS;this.I18N=I18N;this.localiseDigits=localiseDigits;this.asciiDigits=asciiDigits;", ctx);
+            if (ctx.I18N_LANGS.length !== 15) throw new Error("Expected 15 languages");
+            const required = Object.keys(ctx.I18N.en.ui);
+            for (const entry of ctx.I18N_LANGS) {
+              for (const key of required) {
+                if (!ctx.I18N[entry.code]?.ui?.[key]) {
+                  throw new Error(`Missing ${entry.code}.ui.${key}`);
+                }
+              }
+              const roundtrip = ctx.asciiDigits(ctx.localiseDigits("0123456789", entry.code), entry.code);
+              if (roundtrip !== "0123456789") {
+                throw new Error(`Digit roundtrip failed for ${entry.code}: ${roundtrip}`);
+              }
+            }
+            console.log(`Verified ${ctx.I18N_LANGS.length} languages and ${required.length} UI keys each.`);
+          '
+
+      - name: Build standard release APK
         run: gradle assembleRelease --no-daemon --console=plain
 
-      - name: Sign the release APK
+      - name: Sign standard release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -60,8 +92,10 @@ jobs:
 
           APK_DIR="app/build/outputs/apk/release"
           UNSIGNED="$APK_DIR/app-release-unsigned.apk"
-          ALIGNED="$RUNNER_TEMP/app-aligned.apk"
-          SIGNED="$APK_DIR/Calculator-Kotlin-$APP_VERSION-android.apk"
+          ALIGNED="$RUNNER_TEMP/app-release-aligned.apk"
+          OUT_DIR="$RUNNER_TEMP/release-bundle"
+          mkdir -p "$OUT_DIR"
+          SIGNED="$OUT_DIR/Calculator-Kotlin-$APP_VERSION-android.apk"
 
           "$BUILD_TOOLS/zipalign" -p -f 4 "$UNSIGNED" "$ALIGNED"
           "$BUILD_TOOLS/apksigner" sign \
@@ -71,10 +105,162 @@ jobs:
             --key-pass "pass:$KEY_PASSWORD" \
             --out "$SIGNED" "$ALIGNED"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$SIGNED"
+          "$BUILD_TOOLS/zipalign" -c 4 "$SIGNED"
 
-      - name: Upload the signed APK
+      - name: Minify web assets and build optimized APK
+        run: |
+          set -euo pipefail
+          ASSETS="app/src/main/assets"
+          BACKUP="$RUNNER_TEMP/assets-backup"
+          rm -rf "$BACKUP"
+          cp -r "$ASSETS" "$BACKUP"
+          restore_assets() {
+            rm -rf "$ASSETS"
+            mv "$BACKUP" "$ASSETS"
+          }
+          trap restore_assets EXIT
+
+          # Minify JS whitespace/syntax while keeping global identifiers shared
+          # between i18n.js and main.js intact.
+          npx --yes esbuild@0.25.0 "$BACKUP/i18n.js" \
+            --minify-whitespace --minify-syntax --charset=utf8 \
+            --outfile="$ASSETS/i18n.js"
+          npx --yes esbuild@0.25.0 "$BACKUP/main.js" \
+            --minify-whitespace --minify-syntax --charset=utf8 \
+            --outfile="$ASSETS/main.js"
+          npx --yes esbuild@0.25.0 "$BACKUP/styles.css" \
+            --minify --charset=utf8 \
+            --outfile="$ASSETS/styles.css"
+
+          python3 - "$BACKUP/index.html" "$ASSETS/index.html" <<'PY'
+          import re, sys
+          src, dst = sys.argv[1], sys.argv[2]
+          html = open(src, "r", encoding="utf-8").read()
+          html = re.sub(r"<!--.*?-->", "", html, flags=re.S)
+          html = re.sub(r">\s+<", "><", html)
+          html = re.sub(r"\s{2,}", " ", html).strip()
+          open(dst, "w", encoding="utf-8").write(html)
+          PY
+
+          node --check "$ASSETS/i18n.js"
+          node --check "$ASSETS/main.js"
+          node -e '
+            const fs = require("fs");
+            const vm = require("vm");
+            const ctx = {};
+            vm.runInNewContext(fs.readFileSync("app/src/main/assets/i18n.js", "utf8") + "\nthis.I18N_LANGS=I18N_LANGS;this.I18N=I18N;this.localiseDigits=localiseDigits;this.asciiDigits=asciiDigits;", ctx);
+            if (ctx.I18N_LANGS.length !== 15) throw new Error("Minified i18n broken");
+            if (ctx.asciiDigits(ctx.localiseDigits("987", "hi"), "hi") !== "987") throw new Error("Minified digits broken");
+          '
+
+          gradle assembleRelease --no-daemon --console=plain
+          cp "app/build/outputs/apk/release/app-release-unsigned.apk" "$RUNNER_TEMP/app-opt-unsigned.apk"
+
+          # Recompress already-deflated entries at level 9 while keeping STORED
+          # entries (such as resources.arsc on Android 11+) strictly uncompressed.
+          python3 - "$RUNNER_TEMP/app-opt-unsigned.apk" "$RUNNER_TEMP/app-opt-repacked.apk" <<'PY'
+          import sys, zipfile
+          src, dst = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(dst, "w") as zout:
+              for info in zin.infolist():
+                  data = zin.read(info.filename)
+                  new_info = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+                  new_info.create_system = info.create_system
+                  new_info.external_attr = info.external_attr
+                  new_info.internal_attr = info.internal_attr
+                  new_info.comment = info.comment
+                  new_info.extra = info.extra
+                  if info.compress_type == zipfile.ZIP_DEFLATED:
+                      new_info.compress_type = zipfile.ZIP_DEFLATED
+                      zout.writestr(new_info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+                  else:
+                      new_info.compress_type = info.compress_type
+                      zout.writestr(new_info, data, compress_type=info.compress_type)
+          with zipfile.ZipFile(dst, "r") as check:
+              arsc = check.getinfo("resources.arsc")
+              assert arsc.compress_type == zipfile.ZIP_STORED, f"resources.arsc must remain STORED, got {arsc.compress_type}"
+          PY
+
+      - name: Sign optimized release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          KEYSTORE="$RUNNER_TEMP/release.p12"
+          ALIGNED="$RUNNER_TEMP/app-opt-aligned.apk"
+          OUT_DIR="$RUNNER_TEMP/release-bundle"
+          OPT_SIGNED="$OUT_DIR/Calculator-Kotlin-$APP_VERSION-android-optimized.apk"
+
+          "$BUILD_TOOLS/zipalign" -p -f 4 "$RUNNER_TEMP/app-opt-repacked.apk" "$ALIGNED"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE" --ks-type PKCS12 \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --out "$OPT_SIGNED" "$ALIGNED"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$OPT_SIGNED"
+          "$BUILD_TOOLS/zipalign" -c 4 "$OPT_SIGNED"
+
+      - name: Generate checksums and release metadata
+        run: |
+          set -euo pipefail
+          OUT_DIR="$RUNNER_TEMP/release-bundle"
+          REL_NAME="Calculator-Kotlin-$APP_VERSION-android.apk"
+          OPT_NAME="Calculator-Kotlin-$APP_VERSION-android-optimized.apk"
+          REL_PATH="$OUT_DIR/$REL_NAME"
+          OPT_PATH="$OUT_DIR/$OPT_NAME"
+
+          (cd "$OUT_DIR" && sha256sum "$REL_NAME" "$OPT_NAME" > SHA256SUMS.txt)
+
+          VERSION_CODE="$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+')"
+          python3 - "$OUT_DIR/release-metadata.json" "$APP_VERSION" "$VERSION_CODE" "$GITHUB_SHA" "$REL_NAME" "$REL_PATH" "$OPT_NAME" "$OPT_PATH" <<'PY'
+          import hashlib, json, os, sys
+          meta_path, ver, vcode, sha, rel_name, rel_path, opt_name, opt_path = sys.argv[1:]
+          def digest(p):
+              return hashlib.sha256(open(p, "rb").read()).hexdigest()
+          rel_size = os.path.getsize(rel_path)
+          opt_size = os.path.getsize(opt_path)
+          saved = rel_size - opt_size
+          pct = round((saved / rel_size) * 100, 1) if rel_size else 0.0
+          meta = {
+              "version": ver,
+              "versionCode": int(vcode),
+              "tag": f"v{ver}-android-kotlin",
+              "commit": sha,
+              "releaseApk": rel_name,
+              "releaseBytes": rel_size,
+              "releaseSha256": digest(rel_path),
+              "optimizedApk": opt_name,
+              "optimizedBytes": opt_size,
+              "optimizedSha256": digest(opt_path),
+              "bytesSaved": saved,
+              "percentSaved": pct,
+          }
+          with open(meta_path, "w", encoding="utf-8") as f:
+              json.dump(meta, f, indent=2)
+          print(json.dumps(meta, indent=2))
+          PY
+
+          # Copy to release output dir for easy local/artifact inspection too.
+          cp "$OPT_PATH" "app/build/outputs/apk/release/$OPT_NAME"
+          cp "$REL_PATH" "app/build/outputs/apk/release/$REL_NAME"
+
+      - name: Upload release bundle (both APKs + checksums)
         uses: actions/upload-artifact@v4
         with:
           name: calculator-kotlin-apk
-          path: android-kotlin/app/build/outputs/apk/release/Calculator-Kotlin-*.apk
+          path: |
+            ${{ runner.temp }}/release-bundle/Calculator-Kotlin-*.apk
+            ${{ runner.temp }}/release-bundle/SHA256SUMS.txt
+            ${{ runner.temp }}/release-bundle/release-metadata.json
+          if-no-files-found: error
+
+      - name: Upload optimized APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: calculator-kotlin-apk-optimized
+          path: ${{ runner.temp }}/release-bundle/Calculator-Kotlin-*-android-optimized.apk
           if-no-files-found: error

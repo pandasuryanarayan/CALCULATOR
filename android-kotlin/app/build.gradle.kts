@@ -11,15 +11,36 @@ android {
         applicationId = "com.suryanarayan.calculator.kotlin"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.7.0"
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/*.version",
+                "META-INF/com/android/build/gradle/app-metadata.properties",
+                "META-INF/kotlin-project-structure-metadata.json",
+                "DebugProbesKt.bin"
+            )
+        }
     }
 
     buildTypes {
         release {
-            // Full Android shrinking: R8 code shrink + obfuscate, and resource shrink.
+            // Full Android shrinking: R8 code shrink + obfuscate, resource shrink,
+            // PNG crunching, and VCS metadata stripping.
             isMinifyEnabled = true
             isShrinkResources = true
+            isCrunchPngs = true
+            vcsInfo {
+                include = false
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -889,6 +889,7 @@ function applyLanguage() {
 
   langTitleEl.textContent = t("language");
   langCloseBtn.textContent = t("close");
+  if (themeBtn) themeBtn.setAttribute("aria-label", t("theme"));
   langBtn.setAttribute("aria-label", t("language"));
   historyBtn.setAttribute("aria-label", t("history"));
 
@@ -948,6 +949,104 @@ langBtn.addEventListener("click", openLanguageSheet);
 langCloseBtn.addEventListener("click", closeLanguageSheet);
 langBackdrop.addEventListener("click", closeLanguageSheet);
 
+/* ---------- day / night theme ---------- */
+
+const THEME_KEY = "calculator.theme.v1";
+const themeBtn = document.getElementById("theme-btn");
+const themeColorMeta = document.getElementById("theme-color-meta");
+const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+
+function storedTheme() {
+  try {
+    const value = window.localStorage.getItem(THEME_KEY);
+    return value === "light" || value === "dark" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function systemTheme() {
+  try {
+    if (window.AndroidCalc && typeof window.AndroidCalc.isSystemDark === "function") {
+      return window.AndroidCalc.isSystemDark() ? "dark" : "light";
+    }
+  } catch {
+    /* fall back to media query */
+  }
+  if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+    return "light";
+  }
+  return "dark";
+}
+
+function currentTheme() {
+  const active = document.documentElement.dataset.theme;
+  if (active === "light" || active === "dark") return active;
+  return storedTheme() || systemTheme();
+}
+
+function applyTheme(mode, persist) {
+  const resolved = mode === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = resolved;
+
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute("content", resolved === "light" ? "#dceafe" : "#07111e");
+  }
+  if (colorSchemeMeta) {
+    colorSchemeMeta.setAttribute("content", resolved);
+  }
+  if (themeBtn) {
+    themeBtn.setAttribute("aria-pressed", String(resolved === "light"));
+    themeBtn.setAttribute(
+      "title",
+      resolved === "light" ? "Switch to night mode" : "Switch to day mode",
+    );
+  }
+
+  if (persist) {
+    try {
+      window.localStorage.setItem(THEME_KEY, resolved);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  try {
+    if (window.AndroidCalc && typeof window.AndroidCalc.setSystemTheme === "function") {
+      window.AndroidCalc.setSystemTheme(resolved === "dark");
+    }
+  } catch {
+    /* running outside Android WebView */
+  }
+}
+
+window.onSystemThemeChange = (isDark) => {
+  if (!storedTheme()) {
+    applyTheme(isDark ? "dark" : "light", false);
+  }
+};
+
+if (window.matchMedia) {
+  const media = window.matchMedia("(prefers-color-scheme: light)");
+  const onChange = (event) => {
+    if (!storedTheme()) {
+      applyTheme(event.matches ? "light" : "dark", false);
+    }
+  };
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", onChange);
+  } else if (typeof media.addListener === "function") {
+    media.addListener(onChange);
+  }
+}
+
+if (themeBtn) {
+  themeBtn.addEventListener("click", () => {
+    applyTheme(currentTheme() === "dark" ? "light" : "dark", true);
+  });
+}
+
+applyTheme(storedTheme() || systemTheme(), false);
 
 render();
 renderHistory();
