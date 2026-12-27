@@ -6,20 +6,19 @@ evaluates arithmetic expressions, and converts between 34 pairs of units across
 seven categories.
 
 **[Download the latest APK →](https://github.com/pandasuryanarayan/CALCULATOR/releases/latest)**
-(signed, Android 7.0+, standard & optimized builds)
+(150 KB, optimized, signed, Android 7.0+)
 
 | | |
 |---|---|
 | Package | `com.suryanarayan.calculator.kotlin` |
 | Version | 0.7.2 (versionCode 10) |
 | Minimum Android | 7.0 (SDK 24) |
-| APK variants | Standard R8 release & optimized (R8 + minified assets + level-9 ZIP) |
+| APK | Optimized (~150 KB — R8 + minified assets + level-9 ZIP) |
 | Licence | GPL-3.0 |
 
 ## Install
 
-1. Download `Calculator-Kotlin-0.7.2-android-optimized.apk` (recommended) or
-   `Calculator-Kotlin-0.7.2-android.apk` from the
+1. Download `Calculator-Kotlin-0.7.2-android-optimized.apk` from the
    [latest release](https://github.com/pandasuryanarayan/CALCULATOR/releases/latest).
 2. Copy it to the phone and open it, or run `adb install Calculator-Kotlin-0.7.2-android-optimized.apk`.
 3. Allow "install unknown apps" for your browser or file manager when prompted.
@@ -109,10 +108,11 @@ exactly one place — `UnitConverter.kt` — and never duplicated in JavaScript.
 
 ## Appearance (Glassmorphism + Day / Night Mode)
 
-The interface uses frosted translucent glass surfaces (`backdrop-filter: blur`),
-specular rim highlights, soft ambient depth orbs, and high-contrast typography
-across every screen — tabs, display card, keypad, unit converter, history sheet,
-language picker, and floating Copy/Paste menu.
+The interface uses zero-blur layered glassmorphism (directional translucent
+gradients, specular rim highlights, folded ambient glow orbs, and crisp
+borders) with high-contrast typography across every screen — tabs, display card,
+keypad, unit converter, history sheet, language picker, and floating Copy/Paste
+menu.
 
 - Follows the Android system day/night theme automatically via `prefers-color-scheme`
   and native `values/` + `values-night/` resources.
@@ -134,8 +134,8 @@ android-kotlin/
         index.html styles.css main.js i18n.js   the glassmorphism UI
     app/src/test/java/...      JVM unit tests
 .github/workflows/
-    android-kotlin.yml         CI: test, build standard + optimized signed APKs, upload artifacts
-    release-apk.yml            Release: download artifacts and publish GitHub Release with notes
+    android-kotlin.yml         CI: test, build & sign optimized APK, upload artifact
+    release-apk.yml            Release: download artifact and publish GitHub Release with notes
 ```
 
 ## Build
@@ -163,16 +163,16 @@ implementation at 204 sample points, with no mismatches.
 ## CI, optimization, and releases
 
 - **`.github/workflows/android-kotlin.yml`** runs unit tests and web asset checks,
-  builds both the **standard release APK** (`R8` full mode, resource shrinking,
-  PNG crunching, stripped VCS/dependency metadata) and an **optimized release APK**
-  (adds minified JS/CSS via `esbuild`, collapsed HTML, and zlib level-9 ZIP
-  recompression keeping `resources.arsc` uncompressed for Android 11+), `zipalign`s
-  and signs both with `apksigner`, generates `SHA256SUMS.txt` and
-  `release-metadata.json`, and uploads them as GitHub Actions artifacts.
+  minifies JS/CSS via `esbuild` and collapses HTML, builds the **optimized release
+  APK** (`R8` full mode, resource shrinking, PNG crunching, stripped
+  VCS/dependency metadata, zlib level-9 ZIP recompression keeping
+  `resources.arsc` uncompressed for Android 11+), `zipalign`s and signs it with
+  `apksigner`, generates `SHA256SUMS.txt` and `release-metadata.json`, and
+  uploads it as a single GitHub Actions artifact (`calculator-kotlin-apk`).
 - **`.github/workflows/release-apk.yml`** runs automatically after
   `Build Kotlin APK` succeeds on `main` (or via manual `workflow_dispatch`),
-  downloads the signed APK artifacts, generates release notes with exact sizes,
-  savings, and SHA-256 checksums, and publishes them to the repository's GitHub
+  downloads the signed optimized APK artifact, generates release notes with exact
+  size and SHA-256 checksum, and publishes it to the repository's GitHub
   Releases section.
 
 Release builds keep ProGuard rules for the JavaScript bridge — the WebView

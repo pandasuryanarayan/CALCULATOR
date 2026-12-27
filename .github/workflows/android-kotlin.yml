@@ -1,8 +1,8 @@
 name: Build Kotlin APK
 
-# Builds, tests, optimizes and signs both the standard release APK and a further
-# optimized release APK for the Kotlin + WebView calculator, then uploads them
-# as GitHub Actions artifacts (consumed by release-apk.yml).
+# Builds, tests, optimizes and signs the single optimized release APK for the
+# Kotlin + WebView calculator, then uploads it with checksums and metadata as a
+# GitHub Actions artifact (consumed by release-apk.yml).
 
 on:
   push:
@@ -69,43 +69,6 @@ jobs:
             }
             console.log(`Verified ${ctx.I18N_LANGS.length} languages and ${required.length} UI keys each.`);
           '
-
-      - name: Build standard release APK
-        run: gradle assembleRelease --no-daemon --console=plain
-
-      - name: Sign standard release APK
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [ -z "${KEYSTORE_BASE64:-}" ]; then
-            echo "::error::Signing secrets are missing - the APK would not install."
-            exit 1
-          fi
-          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          echo "using build-tools: $BUILD_TOOLS"
-          KEYSTORE="$RUNNER_TEMP/release.p12"
-          echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
-
-          APK_DIR="app/build/outputs/apk/release"
-          UNSIGNED="$APK_DIR/app-release-unsigned.apk"
-          ALIGNED="$RUNNER_TEMP/app-release-aligned.apk"
-          OUT_DIR="$RUNNER_TEMP/release-bundle"
-          mkdir -p "$OUT_DIR"
-          SIGNED="$OUT_DIR/Calculator-Kotlin-$APP_VERSION-android.apk"
-
-          "$BUILD_TOOLS/zipalign" -p -f 4 "$UNSIGNED" "$ALIGNED"
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks "$KEYSTORE" --ks-type PKCS12 \
-            --ks-pass "pass:$KEYSTORE_PASSWORD" \
-            --ks-key-alias "$KEY_ALIAS" \
-            --key-pass "pass:$KEY_PASSWORD" \
-            --out "$SIGNED" "$ALIGNED"
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$SIGNED"
-          "$BUILD_TOOLS/zipalign" -c 4 "$SIGNED"
 
       - name: Minify web assets and build optimized APK
         run: |
@@ -183,15 +146,24 @@ jobs:
 
       - name: Sign optimized release APK
         env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "::error::Signing secrets are missing - the APK would not install."
+            exit 1
+          fi
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          echo "using build-tools: $BUILD_TOOLS"
           KEYSTORE="$RUNNER_TEMP/release.p12"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+
           ALIGNED="$RUNNER_TEMP/app-opt-aligned.apk"
           OUT_DIR="$RUNNER_TEMP/release-bundle"
+          mkdir -p "$OUT_DIR"
           OPT_SIGNED="$OUT_DIR/Calculator-Kotlin-$APP_VERSION-android-optimized.apk"
 
           "$BUILD_TOOLS/zipalign" -p -f 4 "$RUNNER_TEMP/app-opt-repacked.apk" "$ALIGNED"
@@ -208,59 +180,37 @@ jobs:
         run: |
           set -euo pipefail
           OUT_DIR="$RUNNER_TEMP/release-bundle"
-          REL_NAME="Calculator-Kotlin-$APP_VERSION-android.apk"
           OPT_NAME="Calculator-Kotlin-$APP_VERSION-android-optimized.apk"
-          REL_PATH="$OUT_DIR/$REL_NAME"
           OPT_PATH="$OUT_DIR/$OPT_NAME"
 
-          (cd "$OUT_DIR" && sha256sum "$REL_NAME" "$OPT_NAME" > SHA256SUMS.txt)
+          (cd "$OUT_DIR" && sha256sum "$OPT_NAME" > SHA256SUMS.txt)
 
           VERSION_CODE="$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+')"
-          python3 - "$OUT_DIR/release-metadata.json" "$APP_VERSION" "$VERSION_CODE" "$GITHUB_SHA" "$REL_NAME" "$REL_PATH" "$OPT_NAME" "$OPT_PATH" <<'PY'
+          python3 - "$OUT_DIR/release-metadata.json" "$APP_VERSION" "$VERSION_CODE" "$GITHUB_SHA" "$OPT_NAME" "$OPT_PATH" <<'PY'
           import hashlib, json, os, sys
-          meta_path, ver, vcode, sha, rel_name, rel_path, opt_name, opt_path = sys.argv[1:]
-          def digest(p):
-              return hashlib.sha256(open(p, "rb").read()).hexdigest()
-          rel_size = os.path.getsize(rel_path)
+          meta_path, ver, vcode, sha, opt_name, opt_path = sys.argv[1:]
+          digest = hashlib.sha256(open(opt_path, "rb").read()).hexdigest()
           opt_size = os.path.getsize(opt_path)
-          saved = rel_size - opt_size
-          pct = round((saved / rel_size) * 100, 1) if rel_size else 0.0
           meta = {
               "version": ver,
               "versionCode": int(vcode),
               "tag": f"v{ver}-android-kotlin",
               "commit": sha,
-              "releaseApk": rel_name,
-              "releaseBytes": rel_size,
-              "releaseSha256": digest(rel_path),
               "optimizedApk": opt_name,
               "optimizedBytes": opt_size,
-              "optimizedSha256": digest(opt_path),
-              "bytesSaved": saved,
-              "percentSaved": pct,
+              "optimizedSha256": digest,
           }
           with open(meta_path, "w", encoding="utf-8") as f:
               json.dump(meta, f, indent=2)
           print(json.dumps(meta, indent=2))
           PY
 
-          # Copy to release output dir for easy local/artifact inspection too.
-          cp "$OPT_PATH" "app/build/outputs/apk/release/$OPT_NAME"
-          cp "$REL_PATH" "app/build/outputs/apk/release/$REL_NAME"
-
-      - name: Upload release bundle (both APKs + checksums)
+      - name: Upload optimized APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: calculator-kotlin-apk
           path: |
-            ${{ runner.temp }}/release-bundle/Calculator-Kotlin-*.apk
+            ${{ runner.temp }}/release-bundle/Calculator-Kotlin-*-android-optimized.apk
             ${{ runner.temp }}/release-bundle/SHA256SUMS.txt
             ${{ runner.temp }}/release-bundle/release-metadata.json
-          if-no-files-found: error
-
-      - name: Upload optimized APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: calculator-kotlin-apk-optimized
-          path: ${{ runner.temp }}/release-bundle/Calculator-Kotlin-*-android-optimized.apk
           if-no-files-found: error

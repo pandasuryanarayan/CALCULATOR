@@ -1,8 +1,8 @@
 name: Release Kotlin APK
 
-# Separate release workflow that takes the signed release and optimized APKs
-# saved by "Build Kotlin APK" and publishes them with a full description in
-# the repository's GitHub Releases section.
+# Separate release workflow that takes the single signed optimized APK saved by
+# "Build Kotlin APK" and publishes it with a full description in the
+# repository's GitHub Releases section.
 
 on:
   workflow_run:
@@ -64,7 +64,7 @@ jobs:
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
           echo "Using Build Kotlin APK run ID: $RUN_ID"
 
-      - name: Download signed APKs and metadata
+      - name: Download signed optimized APK and metadata
         uses: actions/download-artifact@v4
         with:
           name: calculator-kotlin-apk
@@ -86,38 +86,29 @@ jobs:
           m = json.load(open(meta_path, "r", encoding="utf-8"))
           ver = m["version"]
           vcode = m["versionCode"]
-          rel_name = m["releaseApk"]
           opt_name = m["optimizedApk"]
-          rel_kb = round(m["releaseBytes"] / 1024)
-          opt_kb = round(m["optimizedBytes"] / 1024)
-          saved = m["bytesSaved"]
-          pct = m["percentSaved"]
+          opt_bytes = m["optimizedBytes"]
+          opt_kb = round(opt_bytes / 1024)
+          opt_sha = m["optimizedSha256"]
+          commit_sha = m["commit"]
           run_id = os.environ["SOURCE_RUN_ID"]
           repo = os.environ["GITHUB_REPOSITORY"]
           tag = os.environ.get("INPUT_TAG") or m["tag"]
           title = os.environ.get("INPUT_TITLE") or f"Calculator {ver} — Zero-Blur Instant-Tap Glassmorphism ({opt_kb} KB)"
 
-          rel_bytes = m["releaseBytes"]
-          opt_bytes = m["optimizedBytes"]
-          rel_sha = m["releaseSha256"]
-          opt_sha = m["optimizedSha256"]
-          commit_sha = m["commit"]
           notes = textwrap.dedent(f"""\
-          Calculator **{ver}** — final butter-smooth **zero-blur glassmorphism UI** with **instant `pointerdown` keys** and **non-blocking live preview** across day and night mode, plus the further **optimized release APK**.
+          Calculator **{ver}** — butter-smooth **zero-blur glassmorphism UI** with **instant `pointerdown` keys** and **non-blocking live preview** across day and night mode, shipped as a single **optimized release APK**.
 
-          ### Downloads
+          ### Download
 
-          | Variant | File | Size | SHA-256 |
-          |---|---|---|---|
-          | **Optimized (Recommended)** | `{opt_name}` | **{opt_kb} KB** ({opt_bytes:,} bytes) | `{opt_sha}` |
-          | Standard Release | `{rel_name}` | {rel_kb} KB ({rel_bytes:,} bytes) | `{rel_sha}` |
-
-          Optimization saves **{saved:,} bytes ({pct}%)** over the standard R8 release build while keeping the exact same package ID and release signing key.
+          - **File:** `{opt_name}`
+          - **Size:** **{opt_kb} KB** ({opt_bytes:,} bytes)
+          - **SHA-256:** `{opt_sha}`
 
           ### Install
-          1. Download `{opt_name}` (or `{rel_name}`) below.
+          1. Download `{opt_name}` below.
           2. Copy it to your phone and open it, or run `adb install {opt_name}`.
-          3. Android 7.0+ (SDK 24). Upgrades over 0.7.1 and earlier releases in place (same signing key, `versionCode {vcode}`).
+          3. Android 7.0+ (SDK 24). Upgrades over previous releases in place (same signing key, `versionCode {vcode}`).
 
           ### What's new in {ver}
           - **Zero `backdrop-filter` anywhere** — removed the final `blur(12px)` from `.sheet` and upgraded History / Language sheets to rich frosted translucent gradients with crisp specular top rims and borders so sliding sheets stay locked at 60–120 fps.
@@ -128,41 +119,37 @@ jobs:
           - **15 languages preserved** — English + 14 Indian languages, native numerals, RTL Kashmiri, and high-contrast day/night visibility.
 
           ### Optimizations applied
-          - **Standard Release APK** — R8 full mode (`isMinifyEnabled`), resource shrinking (`isShrinkResources`), PNG crunching, `vcsInfo` and `dependenciesInfo` excluded, unused metadata excluded, `zipalign -p -f 4`, signed with APK Signature Scheme v2/v3.
-          - **Optimized APK** — everything above, plus minified JS/CSS (`esbuild`) preserving global identifiers, stripped/collapsed HTML, and zlib level-9 recompression of deflated entries while keeping `resources.arsc` strictly uncompressed (`ZIP_STORED`) for Android 11+ compatibility.
+          - R8 full mode (`isMinifyEnabled`), resource shrinking (`isShrinkResources`), PNG crunching, `vcsInfo` and `dependenciesInfo` excluded, unused metadata excluded.
+          - Minified JS/CSS (`esbuild`) preserving global identifiers, stripped/collapsed HTML, and zlib level-9 recompression of deflated entries while keeping `resources.arsc` strictly uncompressed (`ZIP_STORED`) for Android 11+ compatibility.
+          - `zipalign -p -f 4` and signed with APK Signature Scheme v2/v3.
 
           ### Provenance
           - Built by workflow run [`Build Kotlin APK #{run_id}`](https://github.com/{repo}/actions/runs/{run_id})
           - Commit: `{commit_sha}`
           - Package ID: `com.suryanarayan.calculator.kotlin`
-          - Checksums: `SHA256SUMS.txt` attached below
+          - Checksum: `SHA256SUMS.txt` attached below
           """)
 
           open(notes_path, "w", encoding="utf-8").write(notes.strip() + "\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"tag={tag}\n")
               out.write(f"title={title}\n")
-              out.write(f"commit={m['commit']}\n")
-              out.write(f"release_apk={rel_name}\n")
+              out.write(f"commit={commit_sha}\n")
               out.write(f"optimized_apk={opt_name}\n")
-              out.write(f"release_kb={rel_kb}\n")
               out.write(f"optimized_kb={opt_kb}\n")
           PY
 
-      - name: Publish APK to GitHub Releases
+      - name: Publish optimized APK to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
           TITLE: ${{ steps.meta.outputs.title }}
           COMMIT_SHA: ${{ steps.meta.outputs.commit }}
-          REL_APK: ${{ steps.meta.outputs.release_apk }}
           OPT_APK: ${{ steps.meta.outputs.optimized_apk }}
-          REL_KB: ${{ steps.meta.outputs.release_kb }}
           OPT_KB: ${{ steps.meta.outputs.optimized_kb }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/release-assets"
-          REL_LABEL="${REL_KB} KB - Standard R8 release, signed"
           OPT_LABEL="${OPT_KB} KB - Optimized (R8 + minified assets + level-9 ZIP), signed"
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -174,7 +161,6 @@ jobs:
               --latest
             gh release upload "$TAG" \
               "${OPT_APK}#${OPT_LABEL}" \
-              "${REL_APK}#${REL_LABEL}" \
               "SHA256SUMS.txt#SHA-256 checksums" \
               --repo "$GITHUB_REPOSITORY" \
               --clobber
@@ -182,7 +168,6 @@ jobs:
             echo "Creating new release $TAG"
             gh release create "$TAG" \
               "${OPT_APK}#${OPT_LABEL}" \
-              "${REL_APK}#${REL_LABEL}" \
               "SHA256SUMS.txt#SHA-256 checksums" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$COMMIT_SHA" \
