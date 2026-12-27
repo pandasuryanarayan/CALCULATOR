@@ -291,8 +291,36 @@ historyClearBtn.addEventListener("click", onClearHistory);
 
 /* ---------- live preview of the running expression ---------- */
 
-async function updatePreview() {
+let previewRaf = 0;
+let previewTimer = 0;
+
+function cancelScheduledPreview() {
+  if (previewRaf) {
+    if (typeof window.cancelAnimationFrame === "function") {
+      window.cancelAnimationFrame(previewRaf);
+    }
+    previewRaf = 0;
+  }
+  if (previewTimer) {
+    window.clearTimeout(previewTimer);
+    previewTimer = 0;
+  }
+}
+
+function runPreview(sequence, text) {
+  if (sequence !== previewSequence || !window.AndroidCalc) return;
+  try {
+    const result = evaluateExpression(text);
+    if (sequence !== previewSequence) return;
+    previewEl.textContent = result === text ? "" : `= ${pretty(result)}`;
+  } catch {
+    if (sequence === previewSequence) previewEl.textContent = "";
+  }
+}
+
+function updatePreview() {
   const sequence = ++previewSequence;
+  cancelScheduledPreview();
   const text = expression.trim();
 
   if (!window.AndroidCalc || !text || justEvaluated) {
@@ -301,12 +329,20 @@ async function updatePreview() {
     return;
   }
 
-  try {
-    const result = evaluateExpression(text);
-    if (sequence !== previewSequence) return;
-    previewEl.textContent = result === text ? "" : `= ${pretty(result)}`;
-  } catch {
-    if (sequence === previewSequence) previewEl.textContent = "";
+  // Paint the pressed key and new expression digit first; run the bridge call right after.
+  if (typeof window.requestAnimationFrame === "function") {
+    previewRaf = window.requestAnimationFrame(() => {
+      previewRaf = 0;
+      previewTimer = window.setTimeout(() => {
+        previewTimer = 0;
+        runPreview(sequence, text);
+      }, 0);
+    });
+  } else {
+    previewTimer = window.setTimeout(() => {
+      previewTimer = 0;
+      runPreview(sequence, text);
+    }, 0);
   }
 }
 
@@ -531,9 +567,38 @@ function flash(button) {
   window.setTimeout(() => button.classList.remove("pressed"), 90);
 }
 
-keysEl.addEventListener("click", (event) => {
-  const button = event.target.closest(".key");
+let lastPointerKeyTime = 0;
+
+function pressKeyVisual(button, pointerId) {
+  button.classList.add("pressed");
+  const release = (event) => {
+    if (pointerId !== undefined && event.pointerId !== pointerId) return;
+    button.classList.remove("pressed");
+    document.removeEventListener("pointerup", release);
+    document.removeEventListener("pointercancel", release);
+  };
+  document.addEventListener("pointerup", release);
+  document.addEventListener("pointercancel", release);
+}
+
+keysEl.addEventListener("pointerdown", (event) => {
+  if (event.pointerType === "mouse" && event.button !== 0) return;
+  const button = event.target && event.target.closest ? event.target.closest(".key") : null;
   if (!button) return;
+  lastPointerKeyTime = typeof performance !== "undefined" ? performance.now() : Date.now();
+  pressKeyVisual(button, event.pointerId);
+  handleKey(button.dataset.key);
+});
+
+// Fallback for keyboard Enter/Space and accessibility services (detail === 0).
+keysEl.addEventListener("click", (event) => {
+  const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+  if (event.detail > 0 && lastPointerKeyTime > 0 && now - lastPointerKeyTime < 750) {
+    return;
+  }
+  const button = event.target && event.target.closest ? event.target.closest(".key") : null;
+  if (!button) return;
+  flash(button);
   handleKey(button.dataset.key);
 });
 
@@ -688,20 +753,6 @@ tabCalc.addEventListener("click", () => showView("calc"));
 tabConvert.addEventListener("click", () => showView("convert"));
 convInputEl.addEventListener("input", runConversion);
 initConverter();
-// Flash the key from script as well as :active, so the inner glow always shows.
-document.addEventListener("pointerdown", (event) => {
-  const key = event.target && event.target.closest ? event.target.closest(".key") : null;
-  if (!key) return;
-
-  key.classList.add("pressed");
-  const release = () => {
-    key.classList.remove("pressed");
-    document.removeEventListener("pointerup", release);
-    document.removeEventListener("pointercancel", release);
-  };
-  document.addEventListener("pointerup", release);
-  document.addEventListener("pointercancel", release);
-});
 
 /* ---------- long press on the expression: copy / paste ---------- */
 

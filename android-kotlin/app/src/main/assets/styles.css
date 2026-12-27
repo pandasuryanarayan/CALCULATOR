@@ -9,20 +9,17 @@
   --bg-glow-a: rgba(56, 130, 246, 0.36);
   --bg-glow-b: rgba(20, 184, 166, 0.28);
   --bg-glow-c: rgba(99, 102, 241, 0.22);
-  --orb-a: radial-gradient(circle, rgba(59, 130, 246, 0.42) 0%, rgba(59, 130, 246, 0.14) 42%, rgba(59, 130, 246, 0) 74%);
-  --orb-b: radial-gradient(circle, rgba(20, 184, 166, 0.36) 0%, rgba(20, 184, 166, 0.12) 44%, rgba(20, 184, 166, 0) 74%);
+  --bg-orb-a: rgba(59, 130, 246, 0.34);
+  --bg-orb-b: rgba(20, 184, 166, 0.30);
 
-  /* Keep live GPU blur strictly to the single sliding sheet (over numbers). */
-  --glass-blur-sheet: blur(12px);
-
-  /* Layered directional glass gradients emulate frosted glass with zero blur passes. */
+  /* Layered directional glass gradients emulate frosted glass with zero GPU blur passes. */
   --glass-panel: linear-gradient(155deg, rgba(255, 255, 255, 0.125) 0%, rgba(255, 255, 255, 0.045) 100%);
   --glass-surface: linear-gradient(150deg, rgba(255, 255, 255, 0.135) 0%, rgba(255, 255, 255, 0.055) 100%);
   --glass-surface-soft: linear-gradient(150deg, rgba(255, 255, 255, 0.105) 0%, rgba(255, 255, 255, 0.04) 100%);
   --glass-surface-pressed: linear-gradient(150deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.12) 100%);
-  --glass-sheet: rgba(11, 20, 34, 0.86);
+  --glass-sheet: linear-gradient(170deg, rgba(16, 28, 48, 0.985) 0%, rgba(9, 17, 30, 0.975) 100%);
   --glass-menu: linear-gradient(155deg, rgba(24, 38, 60, 0.96) 0%, rgba(12, 22, 38, 0.95) 100%);
-  --glass-backdrop: rgba(3, 8, 16, 0.62);
+  --glass-backdrop: rgba(3, 8, 16, 0.66);
 
   --glass-border: rgba(255, 255, 255, 0.16);
   --glass-border-strong: rgba(255, 255, 255, 0.26);
@@ -86,16 +83,16 @@
     --bg-glow-a: rgba(56, 152, 255, 0.30);
     --bg-glow-b: rgba(45, 212, 191, 0.28);
     --bg-glow-c: rgba(251, 191, 36, 0.16);
-    --orb-a: radial-gradient(circle, rgba(59, 130, 246, 0.34) 0%, rgba(59, 130, 246, 0.12) 42%, rgba(59, 130, 246, 0) 74%);
-    --orb-b: radial-gradient(circle, rgba(20, 184, 166, 0.32) 0%, rgba(20, 184, 166, 0.11) 44%, rgba(20, 184, 166, 0) 74%);
+    --bg-orb-a: rgba(59, 130, 246, 0.28);
+    --bg-orb-b: rgba(20, 184, 166, 0.26);
 
     --glass-panel: linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.44) 100%);
     --glass-surface: linear-gradient(150deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.54) 100%);
     --glass-surface-soft: linear-gradient(150deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.42) 100%);
     --glass-surface-pressed: linear-gradient(150deg, rgba(219, 234, 254, 0.90) 0%, rgba(255, 255, 255, 0.78) 100%);
-    --glass-sheet: rgba(244, 249, 255, 0.90);
+    --glass-sheet: linear-gradient(170deg, rgba(248, 252, 255, 0.985) 0%, rgba(235, 244, 255, 0.975) 100%);
     --glass-menu: linear-gradient(155deg, rgba(255, 255, 255, 0.97) 0%, rgba(240, 247, 255, 0.95) 100%);
-    --glass-backdrop: rgba(15, 23, 42, 0.34);
+    --glass-backdrop: rgba(15, 23, 42, 0.36);
 
     --glass-border: rgba(255, 255, 255, 0.86);
     --glass-border-strong: rgba(255, 255, 255, 0.96);
@@ -159,16 +156,16 @@
   --bg-glow-a: rgba(56, 152, 255, 0.30);
   --bg-glow-b: rgba(45, 212, 191, 0.28);
   --bg-glow-c: rgba(251, 191, 36, 0.16);
-  --orb-a: radial-gradient(circle, rgba(59, 130, 246, 0.34) 0%, rgba(59, 130, 246, 0.12) 42%, rgba(59, 130, 246, 0) 74%);
-  --orb-b: radial-gradient(circle, rgba(20, 184, 166, 0.32) 0%, rgba(20, 184, 166, 0.11) 44%, rgba(20, 184, 166, 0) 74%);
+  --bg-orb-a: rgba(59, 130, 246, 0.28);
+  --bg-orb-b: rgba(20, 184, 166, 0.26);
 
   --glass-panel: linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.44) 100%);
   --glass-surface: linear-gradient(150deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.54) 100%);
   --glass-surface-soft: linear-gradient(150deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.42) 100%);
   --glass-surface-pressed: linear-gradient(150deg, rgba(219, 234, 254, 0.90) 0%, rgba(255, 255, 255, 0.78) 100%);
-  --glass-sheet: rgba(244, 249, 255, 0.90);
+  --glass-sheet: linear-gradient(170deg, rgba(248, 252, 255, 0.985) 0%, rgba(235, 244, 255, 0.975) 100%);
   --glass-menu: linear-gradient(155deg, rgba(255, 255, 255, 0.97) 0%, rgba(240, 247, 255, 0.95) 100%);
-  --glass-backdrop: rgba(15, 23, 42, 0.34);
+  --glass-backdrop: rgba(15, 23, 42, 0.36);
 
   --glass-border: rgba(255, 255, 255, 0.86);
   --glass-border-strong: rgba(255, 255, 255, 0.96);
@@ -244,8 +241,9 @@ body {
 }
 
 body {
-  position: relative;
   background:
+    radial-gradient(62% 36% at 14% 38%, var(--bg-orb-a), transparent 72%),
+    radial-gradient(68% 40% at 92% 76%, var(--bg-orb-b), transparent 74%),
     radial-gradient(110% 60% at 10% 4%, var(--bg-glow-a), transparent 58%),
     radial-gradient(100% 65% at 92% 96%, var(--bg-glow-b), transparent 62%),
     radial-gradient(80% 50% at 88% 24%, var(--bg-glow-c), transparent 60%),
@@ -256,36 +254,6 @@ body {
   -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
   user-select: none;
-}
-
-/* Soft ambient light pools behind the layered glass surfaces. */
-body::before,
-body::after {
-  content: "";
-  position: fixed;
-  pointer-events: none;
-  z-index: 0;
-  border-radius: 50%;
-}
-
-body::before {
-  width: 82vw;
-  height: 82vw;
-  max-width: 440px;
-  max-height: 440px;
-  top: 16%;
-  left: -26%;
-  background: var(--orb-a);
-}
-
-body::after {
-  width: 88vw;
-  height: 88vw;
-  max-width: 480px;
-  max-height: 480px;
-  bottom: 6%;
-  right: -28%;
-  background: var(--orb-b);
 }
 
 .app {
@@ -756,9 +724,6 @@ body::after {
   border-radius: 28px 28px 0 0;
   background: var(--glass-sheet);
   box-shadow: var(--glass-highlight), var(--glass-shadow-sheet);
-  /* Single lightweight blur layer across the app, only where numbers sit beneath. */
-  -webkit-backdrop-filter: var(--glass-blur-sheet);
-  backdrop-filter: var(--glass-blur-sheet);
   transform: translate3d(0, 100%, 0);
   will-change: transform;
   contain: layout style;
